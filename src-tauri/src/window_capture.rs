@@ -23,6 +23,12 @@ pub struct CropRegion {
     pub height_pct: f32, // 0.0 to 1.0 (default 0.20)
     pub left_pct: f32,   // 0.0 to 1.0 (default 0.00)
     pub width_pct: f32,  // 0.0 to 1.0 (default 1.00)
+
+    pub secondary_enabled: bool,
+    pub sec_top_pct: f32,
+    pub sec_height_pct: f32,
+    pub sec_left_pct: f32,
+    pub sec_width_pct: f32,
 }
 
 impl Default for CropRegion {
@@ -32,6 +38,12 @@ impl Default for CropRegion {
             height_pct: 0.20,
             left_pct: 0.00,
             width_pct: 1.00,
+
+            secondary_enabled: false,
+            sec_top_pct: 0.00,
+            sec_height_pct: 0.20,
+            sec_left_pct: 0.00,
+            sec_width_pct: 1.00,
         }
     }
 }
@@ -104,15 +116,47 @@ pub fn capture_and_crop(
         return Err(anyhow!("Empty frame captured"));
     }
 
-    // Compute crop pixel bounds
-    let x = ((img_w as f32 * crop.left_pct.clamp(0.0, 1.0)) as u32).min(img_w - 1);
-    let y = ((img_h as f32 * crop.top_pct.clamp(0.0, 1.0)) as u32).min(img_h - 1);
-    let w = ((img_w as f32 * crop.width_pct.clamp(0.01, 1.0)) as u32).min(img_w - x).max(10);
-    let h = ((img_h as f32 * crop.height_pct.clamp(0.01, 1.0)) as u32).min(img_h - y).max(10);
+    // Fast pure Rust crop (single region or dual regions stitched vertically)
+    let cropped_dyn = if crop.secondary_enabled {
+        let x1 = ((img_w as f32 * crop.left_pct.clamp(0.0, 1.0)) as u32).min(img_w - 1);
+        let y1 = ((img_h as f32 * crop.top_pct.clamp(0.0, 1.0)) as u32).min(img_h - 1);
+        let w1 = ((img_w as f32 * crop.width_pct.clamp(0.01, 1.0)) as u32).min(img_w - x1).max(10);
+        let h1 = ((img_h as f32 * crop.height_pct.clamp(0.01, 1.0)) as u32).min(img_h - y1).max(10);
 
-    // Fast pure Rust crop
-    let cropped_sub = imageops::crop_imm(&rgba, x, y, w, h);
-    let cropped_dyn = DynamicImage::ImageRgba8(cropped_sub.to_image());
+        let x2 = ((img_w as f32 * crop.sec_left_pct.clamp(0.0, 1.0)) as u32).min(img_w - 1);
+        let y2 = ((img_h as f32 * crop.sec_top_pct.clamp(0.0, 1.0)) as u32).min(img_h - 1);
+        let w2 = ((img_w as f32 * crop.sec_width_pct.clamp(0.01, 1.0)) as u32).min(img_w - x2).max(10);
+        let h2 = ((img_h as f32 * crop.sec_height_pct.clamp(0.01, 1.0)) as u32).min(img_h - y2).max(10);
+
+        let sub1 = imageops::crop_imm(&rgba, x1, y1, w1, h1).to_image();
+        let sub2 = imageops::crop_imm(&rgba, x2, y2, w2, h2).to_image();
+
+        // Układamy wertykalnie: kadr leżący wyżej na ekranie (mniejsze y) idzie na górę, a ten niżej na dół
+        let (top_sub, bot_sub) = if y1 <= y2 {
+            (sub1, sub2)
+        } else {
+            (sub2, sub1)
+        };
+
+        let sep_h = 16u32; // czarny margines separatora, zapobiegający zlewaniu się wierszy w OCR
+        let comb_w = top_sub.width().max(bot_sub.width());
+        let comb_h = top_sub.height() + sep_h + bot_sub.height();
+
+        let mut combined = RgbaImage::from_pixel(comb_w, comb_h, image::Rgba([0, 0, 0, 255]));
+        imageops::overlay(&mut combined, &top_sub, 0, 0);
+        imageops::overlay(&mut combined, &bot_sub, 0, (top_sub.height() + sep_h) as i64);
+
+        DynamicImage::ImageRgba8(combined)
+    } else {
+        // Compute crop pixel bounds
+        let x = ((img_w as f32 * crop.left_pct.clamp(0.0, 1.0)) as u32).min(img_w - 1);
+        let y = ((img_h as f32 * crop.top_pct.clamp(0.0, 1.0)) as u32).min(img_h - 1);
+        let w = ((img_w as f32 * crop.width_pct.clamp(0.01, 1.0)) as u32).min(img_w - x).max(10);
+        let h = ((img_h as f32 * crop.height_pct.clamp(0.01, 1.0)) as u32).min(img_h - y).max(10);
+
+        let cropped_sub = imageops::crop_imm(&rgba, x, y, w, h);
+        DynamicImage::ImageRgba8(cropped_sub.to_image())
+    };
 
     // Apply active multi-filter chain (padding, contrast, binarize, sharpen, upscale)
     let filter_start = Instant::now();

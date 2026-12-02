@@ -141,7 +141,13 @@ document.addEventListener("DOMContentLoaded", async () => {
   const boxValRight = document.getElementById("box-val-right") as HTMLElement;
   const boxActiveKadr = document.getElementById("box-active-kadr") as HTMLDivElement;
   const boxActiveDims = document.getElementById("box-active-dims") as HTMLSpanElement;
-  const presetBtns = document.querySelectorAll<HTMLButtonElement>(".preset-btn");
+  const boxActiveTitle = document.getElementById("box-active-title") as HTMLElement;
+  const boxActiveKadr2 = document.getElementById("box-active-kadr-2") as HTMLDivElement;
+  const boxActiveDims2 = document.getElementById("box-active-dims-2") as HTMLSpanElement;
+  const tabZone1 = document.getElementById("tab-zone-1") as HTMLButtonElement;
+  const tabZone2 = document.getElementById("tab-zone-2") as HTMLButtonElement;
+  const chkEnableZone2 = document.getElementById("chk-enable-zone-2") as HTMLInputElement;
+  const cropPresetsContainer = document.getElementById("crop-presets-container") as HTMLDivElement;
 
   const selectVoice = document.getElementById("select-voice") as HTMLSelectElement;
   const ttsDownloadStatus = document.getElementById("tts-download-status") as HTMLDivElement;
@@ -369,102 +375,288 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   await refreshAudioDevices();
 
-  // 2. Crop Sliders & Box Model Handling
-  function updateCropParams() {
-    let cutTop = parseInt(sliderCropCutTop.value, 10) || 0;
-    let cutBottom = parseInt(sliderCropCutBottom.value, 10) || 0;
-    let cutLeft = parseInt(sliderCropCutLeft.value, 10) || 0;
-    let cutRight = parseInt(sliderCropCutRight.value, 10) || 0;
+  // 2. Crop Sliders & Dual-Zone Box Model Handling
+  interface CropZone {
+    cutTop: number;
+    cutBottom: number;
+    cutLeft: number;
+    cutRight: number;
+  }
 
-    // Enforce max 95% total vertical / horizontal cuts so at least 5% active area remains
-    if (cutTop + cutBottom > 95) {
-      cutBottom = Math.max(0, 95 - cutTop);
-      if (cutBottom === 0) cutTop = 95;
-      sliderCropCutBottom.value = cutBottom.toString();
-      sliderCropCutTop.value = cutTop.toString();
+  const zone1: CropZone = {
+    cutTop: 80,
+    cutBottom: 0,
+    cutLeft: 0,
+    cutRight: 0,
+  };
+
+  const zone2: CropZone = {
+    cutTop: 0,
+    cutBottom: 80,
+    cutLeft: 0,
+    cutRight: 0,
+  };
+
+  let activeZone = 1; // 1 = Obszar 1 (Dół), 2 = Obszar 2 (Góra)
+  let zone2Enabled = false;
+
+  // Restore saved zones from localStorage if present
+  try {
+    const sZ1 = localStorage.getItem("rust_reader_crop_zone1");
+    if (sZ1) Object.assign(zone1, JSON.parse(sZ1));
+    const sZ2 = localStorage.getItem("rust_reader_crop_zone2");
+    if (sZ2) Object.assign(zone2, JSON.parse(sZ2));
+    const sEn2 = localStorage.getItem("rust_reader_crop_zone2_enabled");
+    if (sEn2 !== null) {
+      zone2Enabled = sEn2 === "true";
+      if (chkEnableZone2) chkEnableZone2.checked = zone2Enabled;
+    }
+  } catch (err) {
+    console.error("Błąd odczytu zapisanych stref kadrowania:", err);
+  }
+
+  interface CropPresetDef {
+    name: string;
+    top: number;
+    bottom: number;
+    left: number;
+    right: number;
+  }
+
+  const bottomPresets: CropPresetDef[] = [
+    { name: "🎬 Napisy dół", top: 80, bottom: 0, left: 0, right: 0 },
+    { name: "💬 Preset 1", top: 80, bottom: 10, left: 20, right: 20 },
+    { name: "📺 Preset 2", top: 80, bottom: 0, left: 20, right: 20 },
+    { name: "🎯 Dół wąski", top: 85, bottom: 0, left: 25, right: 25 },
+    { name: "🎯 Środek", top: 25, bottom: 25, left: 20, right: 20 },
+    { name: "🖼️ Całość", top: 0, bottom: 0, left: 0, right: 0 },
+  ];
+
+  const topPresets: CropPresetDef[] = [
+    { name: "🔝 Napisy góra", top: 0, bottom: 80, left: 0, right: 0 },
+    { name: "💬 Góra Preset 1", top: 10, bottom: 80, left: 20, right: 20 },
+    { name: "📺 Góra Preset 2", top: 0, bottom: 80, left: 20, right: 20 },
+    { name: "🎯 Góra wąska", top: 0, bottom: 85, left: 25, right: 25 },
+    { name: "🎯 Środek", top: 25, bottom: 25, left: 20, right: 20 },
+    { name: "🖼️ Całość", top: 0, bottom: 0, left: 0, right: 0 },
+  ];
+
+  function renderPresetsForZone(zone: number) {
+    if (!cropPresetsContainer) return;
+    cropPresetsContainer.innerHTML = "";
+    const list = zone === 1 ? bottomPresets : topPresets;
+    list.forEach((p) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "preset-btn";
+      btn.title = `${p.name} (Góra: ${p.top}%, Dół: ${p.bottom}%, Lewo: ${p.left}%, Prawo: ${p.right}%)`;
+      btn.dataset.top = p.top.toString();
+      btn.dataset.bottom = p.bottom.toString();
+      btn.dataset.left = p.left.toString();
+      btn.dataset.right = p.right.toString();
+
+      const nameSpan = document.createElement("span");
+      nameSpan.className = "preset-name";
+      nameSpan.textContent = p.name;
+
+      const coordsSpan = document.createElement("span");
+      coordsSpan.className = "preset-coords";
+      coordsSpan.textContent = `${p.top}/${p.bottom}/${p.left}/${p.right}`;
+
+      btn.appendChild(nameSpan);
+      btn.appendChild(coordsSpan);
+
+      btn.addEventListener("click", () => {
+        sliderCropCutTop.value = p.top.toString();
+        sliderCropCutBottom.value = p.bottom.toString();
+        sliderCropCutLeft.value = p.left.toString();
+        sliderCropCutRight.value = p.right.toString();
+        updateCropParams(true);
+      });
+      cropPresetsContainer.appendChild(btn);
+    });
+  }
+
+  function switchZoneTab(targetZone: number) {
+    activeZone = targetZone;
+    if (activeZone === 1) {
+      if (tabZone1) {
+        tabZone1.classList.add("active");
+        tabZone1.classList.remove("zone-2-active");
+      }
+      if (tabZone2) tabZone2.classList.remove("active", "zone-2-active");
+
+      sliderCropCutTop.value = zone1.cutTop.toString();
+      sliderCropCutBottom.value = zone1.cutBottom.toString();
+      sliderCropCutLeft.value = zone1.cutLeft.toString();
+      sliderCropCutRight.value = zone1.cutRight.toString();
+
+      if (boxActiveKadr) boxActiveKadr.classList.add("is-editing");
+      if (boxActiveKadr2) boxActiveKadr2.classList.remove("is-editing");
+    } else {
+      if (tabZone2) {
+        tabZone2.classList.add("active", "zone-2-active");
+      }
+      if (tabZone1) tabZone1.classList.remove("active", "zone-2-active");
+
+      sliderCropCutTop.value = zone2.cutTop.toString();
+      sliderCropCutBottom.value = zone2.cutBottom.toString();
+      sliderCropCutLeft.value = zone2.cutLeft.toString();
+      sliderCropCutRight.value = zone2.cutRight.toString();
+
+      if (boxActiveKadr2) boxActiveKadr2.classList.add("is-editing");
+      if (boxActiveKadr) boxActiveKadr.classList.remove("is-editing");
+    }
+    renderPresetsForZone(activeZone);
+    updateCropParams(false);
+  }
+
+  if (tabZone1) {
+    tabZone1.addEventListener("click", () => switchZoneTab(1));
+  }
+
+  if (tabZone2) {
+    tabZone2.addEventListener("click", () => switchZoneTab(2));
+  }
+
+  if (chkEnableZone2) {
+    chkEnableZone2.addEventListener("change", () => {
+      zone2Enabled = chkEnableZone2.checked;
+      localStorage.setItem("rust_reader_crop_zone2_enabled", zone2Enabled ? "true" : "false");
+      if (zone2Enabled && activeZone !== 2) {
+        switchZoneTab(2);
+      } else {
+        updateCropParams(false);
+      }
+    });
+  }
+
+  function updateCropParams(saveFromSliders: boolean = true) {
+    const curZone = activeZone === 1 ? zone1 : zone2;
+
+    if (saveFromSliders) {
+      let cutTop = parseInt(sliderCropCutTop.value, 10) || 0;
+      let cutBottom = parseInt(sliderCropCutBottom.value, 10) || 0;
+      let cutLeft = parseInt(sliderCropCutLeft.value, 10) || 0;
+      let cutRight = parseInt(sliderCropCutRight.value, 10) || 0;
+
+      // Enforce max 95% total vertical / horizontal cuts so at least 5% active area remains
+      if (cutTop + cutBottom > 95) {
+        cutBottom = Math.max(0, 95 - cutTop);
+        if (cutBottom === 0) cutTop = 95;
+        sliderCropCutBottom.value = cutBottom.toString();
+        sliderCropCutTop.value = cutTop.toString();
+      }
+
+      if (cutLeft + cutRight > 95) {
+        cutRight = Math.max(0, 95 - cutLeft);
+        if (cutRight === 0) cutLeft = 95;
+        sliderCropCutRight.value = cutRight.toString();
+        sliderCropCutLeft.value = cutLeft.toString();
+      }
+
+      curZone.cutTop = cutTop;
+      curZone.cutBottom = cutBottom;
+      curZone.cutLeft = cutLeft;
+      curZone.cutRight = cutRight;
+
+      if (activeZone === 1) {
+        localStorage.setItem("rust_reader_crop_zone1", JSON.stringify(zone1));
+      } else {
+        localStorage.setItem("rust_reader_crop_zone2", JSON.stringify(zone2));
+      }
     }
 
-    if (cutLeft + cutRight > 95) {
-      cutRight = Math.max(0, 95 - cutLeft);
-      if (cutRight === 0) cutLeft = 95;
-      sliderCropCutRight.value = cutRight.toString();
-      sliderCropCutLeft.value = cutLeft.toString();
-    }
+    // Update slider badges according to currently edited zone
+    if (valCropCutTop) valCropCutTop.textContent = `${curZone.cutTop} %`;
+    if (valCropCutBottom) valCropCutBottom.textContent = `${curZone.cutBottom} %`;
+    if (valCropCutLeft) valCropCutLeft.textContent = `${curZone.cutLeft} %`;
+    if (valCropCutRight) valCropCutRight.textContent = `${curZone.cutRight} %`;
 
-    const activeWidthPct = 100 - cutLeft - cutRight;
-    const activeHeightPct = 100 - cutTop - cutBottom;
+    // Red shading overlays represent the margins of the currently active tab
+    if (boxOverlayTop) boxOverlayTop.style.height = `${curZone.cutTop}%`;
+    if (boxValTop) boxValTop.textContent = `${curZone.cutTop}%`;
 
-    // Update slider badges
-    if (valCropCutTop) valCropCutTop.textContent = `${cutTop} %`;
-    if (valCropCutBottom) valCropCutBottom.textContent = `${cutBottom} %`;
-    if (valCropCutLeft) valCropCutLeft.textContent = `${cutLeft} %`;
-    if (valCropCutRight) valCropCutRight.textContent = `${cutRight} %`;
+    if (boxOverlayBottom) boxOverlayBottom.style.height = `${curZone.cutBottom}%`;
+    if (boxValBottom) boxValBottom.textContent = `${curZone.cutBottom}%`;
 
-    // Update Box Model visual overlays & active kadr box
-    if (boxOverlayTop) boxOverlayTop.style.height = `${cutTop}%`;
-    if (boxValTop) boxValTop.textContent = `${cutTop}%`;
+    if (boxOverlayLeft) boxOverlayLeft.style.width = `${curZone.cutLeft}%`;
+    if (boxValLeft) boxValLeft.textContent = `${curZone.cutLeft}%`;
 
-    if (boxOverlayBottom) boxOverlayBottom.style.height = `${cutBottom}%`;
-    if (boxValBottom) boxValBottom.textContent = `${cutBottom}%`;
+    if (boxOverlayRight) boxOverlayRight.style.width = `${curZone.cutRight}%`;
+    if (boxValRight) boxValRight.textContent = `${curZone.cutRight}%`;
 
-    if (boxOverlayLeft) boxOverlayLeft.style.width = `${cutLeft}%`;
-    if (boxValLeft) boxValLeft.textContent = `${cutLeft}%`;
-
-    if (boxOverlayRight) boxOverlayRight.style.width = `${cutRight}%`;
-    if (boxValRight) boxValRight.textContent = `${cutRight}%`;
-
+    // Update Zone 1 visual box
+    const z1WidthPct = Math.max(5, 100 - zone1.cutLeft - zone1.cutRight);
+    const z1HeightPct = Math.max(5, 100 - zone1.cutTop - zone1.cutBottom);
     if (boxActiveKadr) {
-      boxActiveKadr.style.top = `${cutTop}%`;
-      boxActiveKadr.style.bottom = `${cutBottom}%`;
-      boxActiveKadr.style.left = `${cutLeft}%`;
-      boxActiveKadr.style.right = `${cutRight}%`;
+      boxActiveKadr.style.top = `${zone1.cutTop}%`;
+      boxActiveKadr.style.bottom = `${zone1.cutBottom}%`;
+      boxActiveKadr.style.left = `${zone1.cutLeft}%`;
+      boxActiveKadr.style.right = `${zone1.cutRight}%`;
     }
-
     if (boxActiveDims) {
-      boxActiveDims.textContent = `${activeWidthPct}% × ${activeHeightPct}%`;
+      boxActiveDims.textContent = `${z1WidthPct}% × ${z1HeightPct}%`;
     }
 
+    // Update Zone 2 visual box & toggle state
+    const z2WidthPct = Math.max(5, 100 - zone2.cutLeft - zone2.cutRight);
+    const z2HeightPct = Math.max(5, 100 - zone2.cutTop - zone2.cutBottom);
+    if (boxActiveKadr2) {
+      if (zone2Enabled) {
+        boxActiveKadr2.style.display = "flex";
+        boxActiveKadr2.style.top = `${zone2.cutTop}%`;
+        boxActiveKadr2.style.bottom = `${zone2.cutBottom}%`;
+        boxActiveKadr2.style.left = `${zone2.cutLeft}%`;
+        boxActiveKadr2.style.right = `${zone2.cutRight}%`;
+      } else {
+        boxActiveKadr2.style.display = "none";
+      }
+    }
+    if (boxActiveDims2) {
+      boxActiveDims2.textContent = `${z2WidthPct}% × ${z2HeightPct}%`;
+    }
+
+    // Update Live Preview badge info
     if (previewCropInfo) {
-      previewCropInfo.textContent = `Obszar: ${activeWidthPct}% × ${activeHeightPct}% (G:${cutTop}% D:${cutBottom}%)`;
+      if (zone2Enabled) {
+        previewCropInfo.textContent = `Obszary: 1 [${z1WidthPct}×${z1HeightPct}%] + 2 [${z2WidthPct}×${z2HeightPct}%]`;
+      } else {
+        previewCropInfo.textContent = `Obszar: ${z1WidthPct}% × ${z1HeightPct}% (G:${zone1.cutTop}% D:${zone1.cutBottom}%)`;
+      }
     }
 
     // Convert cut margins to Rust crop params (top_pct, height_pct, left_pct, width_pct)
-    const topPct = cutTop / 100.0;
-    const heightPct = activeHeightPct / 100.0;
-    const leftPct = cutLeft / 100.0;
-    const widthPct = activeWidthPct / 100.0;
+    const topPct = zone1.cutTop / 100.0;
+    const heightPct = z1HeightPct / 100.0;
+    const leftPct = zone1.cutLeft / 100.0;
+    const widthPct = z1WidthPct / 100.0;
+
+    const secTopPct = zone2.cutTop / 100.0;
+    const secHeightPct = z2HeightPct / 100.0;
+    const secLeftPct = zone2.cutLeft / 100.0;
+    const secWidthPct = z2WidthPct / 100.0;
 
     invoke("set_crop", {
       topPct,
       heightPct,
       leftPct,
       widthPct,
+      secondaryEnabled: zone2Enabled,
+      secTopPct,
+      secHeightPct,
+      secLeftPct,
+      secWidthPct,
     });
   }
 
-  if (sliderCropCutTop) sliderCropCutTop.addEventListener("input", updateCropParams);
-  if (sliderCropCutBottom) sliderCropCutBottom.addEventListener("input", updateCropParams);
-  if (sliderCropCutLeft) sliderCropCutLeft.addEventListener("input", updateCropParams);
-  if (sliderCropCutRight) sliderCropCutRight.addEventListener("input", updateCropParams);
+  if (sliderCropCutTop) sliderCropCutTop.addEventListener("input", () => updateCropParams(true));
+  if (sliderCropCutBottom) sliderCropCutBottom.addEventListener("input", () => updateCropParams(true));
+  if (sliderCropCutLeft) sliderCropCutLeft.addEventListener("input", () => updateCropParams(true));
+  if (sliderCropCutRight) sliderCropCutRight.addEventListener("input", () => updateCropParams(true));
 
-  presetBtns.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const top = btn.dataset.top;
-      const bottom = btn.dataset.bottom;
-      const left = btn.dataset.left;
-      const right = btn.dataset.right;
-
-      if (top !== undefined && sliderCropCutTop) sliderCropCutTop.value = top;
-      if (bottom !== undefined && sliderCropCutBottom) sliderCropCutBottom.value = bottom;
-      if (left !== undefined && sliderCropCutLeft) sliderCropCutLeft.value = left;
-      if (right !== undefined && sliderCropCutRight) sliderCropCutRight.value = right;
-
-      updateCropParams();
-    });
-  });
-
-  // Initial update of crop Box Model visual state
-  updateCropParams();
+  // Initial update of crop Box Model visual state and presets
+  switchZoneTab(1);
 
   // 3. Scan Interval & Frame Diff Threshold & OCR Multi-Filter Checkboxes
   sliderInterval.addEventListener("input", () => {

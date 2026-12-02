@@ -293,7 +293,19 @@
 
           <!-- CROP REGION (BOX MODEL UI IN MIDDLE PANEL) -->
           <div class="crop-middle-card">
-            <h3 class="subsection-title" style="margin-bottom: 6px;">✂️ Obszar Kadrowania (Box Model)</h3>
+            <div class="crop-card-header">
+              <h3 class="subsection-title" style="margin-bottom: 0;">✂️ Obszar Kadrowania (Box Model)</h3>
+              <div class="crop-header-actions">
+                <div class="crop-tabs">
+                  <button type="button" class="crop-tab-btn active" id="tab-zone-1">Obszar 1 (Dół)</button>
+                  <button type="button" class="crop-tab-btn" id="tab-zone-2">Obszar 2 (Góra)</button>
+                </div>
+                <label class="checkbox-label zone2-switch-label" title="Włącza drugi wycinek ekranu sklejany pionowo z pierwszym">
+                  <input type="checkbox" id="chk-enable-zone-2" />
+                  <span>Obszar 2</span>
+                </label>
+              </div>
+            </div>
             <div class="crop-two-col-layout">
               <!-- Left Sub-Column: Visual Box Model -->
               <div class="crop-visual-col">
@@ -311,10 +323,18 @@
                     <div class="crop-cut-overlay cut-right" id="box-overlay-right">
                       <span class="crop-edge-label">PRAWO: <strong id="box-val-right">0%</strong></span>
                     </div>
+                    <!-- Kadr 1 (Dół / główny) -->
                     <div class="crop-active-box" id="box-active-kadr">
                       <div class="crop-active-badge">
-                        <span class="badge-title">KADR OCR</span>
+                        <span class="badge-title" id="box-active-title">KADR 1</span>
                         <span class="badge-dims" id="box-active-dims">100% × 20%</span>
+                      </div>
+                    </div>
+                    <!-- Kadr 2 (Góra / dodatkowy) -->
+                    <div class="crop-active-box crop-active-box-sec" id="box-active-kadr-2" style="display: none;">
+                      <div class="crop-active-badge crop-active-badge-sec">
+                        <span class="badge-title">KADR 2 (GÓRA)</span>
+                        <span class="badge-dims" id="box-active-dims-2">100% × 20%</span>
                       </div>
                     </div>
                   </div>
@@ -323,22 +343,8 @@
 
               <!-- Right Sub-Column: Presets & Sliders -->
               <div class="crop-sliders-col">
-                <div class="crop-presets">
-                  <button type="button" class="preset-btn" data-top="80" data-bottom="0" data-left="0" data-right="0">
-                    🎬 Napisy dół (80/0/0/0)
-                  </button>
-                  <button type="button" class="preset-btn" data-top="80" data-bottom="10" data-left="20" data-right="20">
-                    💬 Preset 1 (80/10/20/20)
-                  </button>
-                  <button type="button" class="preset-btn" data-top="80" data-bottom="0" data-left="20" data-right="20">
-                    📺 Preset 2 (80/0/20/20)
-                  </button>
-                  <button type="button" class="preset-btn" data-top="25" data-bottom="25" data-left="20" data-right="20">
-                    🎯 Środek (25/25/20/20)
-                  </button>
-                  <button type="button" class="preset-btn" data-top="0" data-bottom="0" data-left="0" data-right="0">
-                    🖼️ Całość (0/0/0/0)
-                  </button>
+                <div class="crop-presets" id="crop-presets-container">
+                  <!-- Presets injected dynamically based on active zone tab -->
                 </div>
 
                 <div class="crop-sliders-grid">

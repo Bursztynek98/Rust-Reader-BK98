@@ -34,12 +34,32 @@ fn set_crop(
     height_pct: f32,
     left_pct: f32,
     width_pct: f32,
+    secondary_enabled: Option<bool>,
+    sec_top_pct: Option<f32>,
+    sec_height_pct: Option<f32>,
+    sec_left_pct: Option<f32>,
+    sec_width_pct: Option<f32>,
 ) -> Result<(), String> {
     let mut crop = state.crop_region.lock();
     crop.top_pct = top_pct;
     crop.height_pct = height_pct;
     crop.left_pct = left_pct;
     crop.width_pct = width_pct;
+    if let Some(en) = secondary_enabled {
+        crop.secondary_enabled = en;
+    }
+    if let Some(val) = sec_top_pct {
+        crop.sec_top_pct = val;
+    }
+    if let Some(val) = sec_height_pct {
+        crop.sec_height_pct = val;
+    }
+    if let Some(val) = sec_left_pct {
+        crop.sec_left_pct = val;
+    }
+    if let Some(val) = sec_width_pct {
+        crop.sec_width_pct = val;
+    }
     Ok(())
 }
 
