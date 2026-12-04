@@ -26,6 +26,10 @@ symspell = "0.3.0"
 
 # TTS & Audio Dependencies
 sherpa-onnx = { version = "1.13.4", default-features = false, features = ["shared"] }
+ort = { version = "2.0.0-rc.13", default-features = false, features = ["ndarray"] }
+ndarray = "0.17.2"
+wasmi = { version = "2.0.5", features = ["simd"] }
+regex = "1.13.1"
 rodio = "0.19"
 hound = "3.5.1"
 

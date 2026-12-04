@@ -8,6 +8,7 @@ mod diff_filter;
 mod discord_stream;
 mod ocr_engine;
 mod tts_engine;
+mod wilga_tts;
 mod window_capture;
 
 use app_state::AppState;
@@ -93,8 +94,7 @@ fn set_tts_voice(app_handle: tauri::AppHandle, state: State<'_, Arc<AppState>>, 
             .map(|v| v.name)
             .unwrap_or(&voice_key);
 
-        let model_dir = tts_engine::get_models_base_dir().join(&voice_key);
-        let is_already_downloaded = tts_engine::is_voice_downloaded(&model_dir);
+        let is_already_downloaded = tts_engine::is_voice_key_downloaded(&voice_key);
 
         if !is_already_downloaded {
             use tauri::Emitter;
