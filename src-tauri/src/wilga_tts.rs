@@ -232,13 +232,13 @@ impl WilgaTts {
 
     pub fn generate(&mut self, text: &str, speed: f32) -> Result<GeneratedAudio> {
         let start = Instant::now();
-        let normalized = self.frontend.normalize(text)?;
         let limit = self.config.max_tokens.saturating_sub(12);
         let mut waves: Vec<Vec<f32>> = Vec::new();
 
-        let sentence_list = split_sentences_pl(&ensure_finished(&normalized));
+        let sentence_list = split_sentences_pl(&ensure_finished(text));
         for sentence in sentence_list {
-            self.synthesize_piece(&sentence, speed, limit, &mut waves)?;
+            let normalized = self.frontend.normalize(&sentence.to_lowercase())?;
+            self.synthesize_piece(&normalized, speed, limit, &mut waves)?;
         }
 
         if waves.is_empty() {
